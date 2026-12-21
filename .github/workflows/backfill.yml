@@ -1,0 +1,35 @@
+name: backfill
+on:
+  schedule:
+    - cron: "7 * * * *"       # every hour until history is complete
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+permissions:
+  contents: write
+concurrency:
+  group: data
+  cancel-in-progress: false
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Connectivity test
+        if: github.event_name == 'push'
+        run: python run.py test
+      - run: python run.py backfill --minutes ${{ github.event_name == 'push' && '6' || '45' }}
+      - name: Commit data
+        run: |
+          git config user.name "tw-stock-extra bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -m "data: ${{ github.workflow }} $(TZ=Asia/Taipei date +%F_%H%M)"
+          for i in 1 2 3; do git pull --rebase -X theirs origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && exit 0; sleep 10; done; exit 1
