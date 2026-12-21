@@ -71,10 +71,10 @@ def main():
         print("valuation tpex", (valuation.tpex(d) or [])[:3])
         print("margin twse", (margin.twse_margin(d) or [])[:3])
         print("margin tpex", (margin.tpex_margin(d) or [])[:3])
-        print("daytrade twse", (margin.twse_daytrade(d) or [])[:3])
-        print("daytrade tpex", (margin.tpex_daytrade(d) or [])[:3])
+        x=margin.twse_daytrade(d) or []; print("daytrade twse", len(x), x[:3])
+        x=margin.tpex_daytrade(d) or []; print("daytrade tpex", len(x), x[:3])
         pm = (today.replace(day=1) - dt.timedelta(days=1))
-        print("revenue sii", (revenue._one("sii", pm.year, pm.month) or [])[:3])
+        x=revenue._one("sii", 2015, 1) or []; print("revenue sii 2015-01", len(x), x[:2])
         print("revenue otc", (revenue._one("otc", pm.year, pm.month) or [])[:3])
         return
     if a.mode == "daily":

@@ -13,7 +13,7 @@ def _one(kind, y, m):
         for suffix in ("_0", ""):
             url = f"{host}/nas/t21/{kind}/t21sc03_{ry}_{m}{suffix}.html"
             r = get(url, encoding="big5", tries=2)
-            if r is None or "公司代號" not in r.text:
+            if r is None or "代號" not in r.text or "當月營收" not in r.text:
                 continue
             tables = pd.read_html(io.StringIO(r.text))
             out = []

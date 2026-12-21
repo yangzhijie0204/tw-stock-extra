@@ -23,8 +23,8 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Connectivity test
         if: github.event_name == 'push'
-        run: python debug.py
-      - run: python run.py backfill --minutes ${{ github.event_name == 'push' && '0' || '45' }}
+        run: python run.py test
+      - run: python run.py backfill --minutes ${{ github.event_name == 'push' && '6' || '45' }}
       - name: Commit data
         run: |
           git config user.name "tw-stock-extra bot"

@@ -54,6 +54,22 @@ def tpex_margin(d):
     return None
 
 
+def _dt_rows(j, market):
+    """Pick the per-stock table (the one whose fields include a code column) and map by field name."""
+    for t in (j.get("tables") or []):
+        f = t.get("fields") or []
+        if not t.get("data") or not any("代號" in x for x in f):
+            continue
+        ic = next(i for i, x in enumerate(f) if "代號" in x)
+        iq = next((i for i, x in enumerate(f) if "成交股數" in x), None)
+        ib = next((i for i, x in enumerate(f) if "買進成交金額" in x), None)
+        isl = next((i for i, x in enumerate(f) if "賣出成交金額" in x), None)
+        if iq is None or ib is None or isl is None:
+            continue
+        return [(str(r[ic]).strip(), market, num(r[iq]), num(r[ib]), num(r[isl])) for r in t["data"]]
+    return []
+
+
 def twse_daytrade(d):
     r = get("https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U",
             {"date": d.strftime("%Y%m%d"), "selectType": "All", "response": "json"})
@@ -62,19 +78,14 @@ def twse_daytrade(d):
     j = r.json()
     if j.get("stat") not in ("OK", "ok"):
         return []
-    tables = j.get("tables") or []
-    t = next((t for t in tables if t.get("data") and len(t["data"][0]) >= 6), None)
-    if t is None:
-        return []
-    # 證券代號 證券名稱 暫停現股賣出後現款買進當沖註記 當日沖銷交易成交股數 當日沖銷交易買進成交金額 當日沖銷交易賣出成交金額
-    return [(row[0].strip(), "twse", num(row[3]), num(row[4]), num(row[5])) for row in t["data"]]
+    return _dt_rows(j, "twse")
 
 
 def tpex_daytrade(d):
-    tries = [("https://www.tpex.org.tw/www/zh-tw/intraday/stat", {"date": d.strftime("%Y/%m/%d"), "response": "json"}),
-             ("https://www.tpex.org.tw/web/stock/trading/intraday_trading/intraday_trading_list_result.php",
-              {"l": "zh-tw", "o": "json", "d": roc(d), "stock_code": "", "type": "Daily"})]
-    for url, p in tries:
+    for url, p in [("https://www.tpex.org.tw/web/stock/trading/intraday_stat/intraday_trading_stat_result.php",
+                    {"l": "zh-tw", "o": "json", "d": roc(d)}),
+                   ("https://www.tpex.org.tw/www/zh-tw/intraday/stat",
+                    {"date": d.strftime("%Y/%m/%d"), "type": "Daily", "response": "json"})]:
         r = get(url, p)
         if r is None:
             continue
@@ -82,21 +93,7 @@ def tpex_daytrade(d):
             j = r.json()
         except ValueError:
             continue
-        tabs = j.get("tables") or []
-        data = None
-        for t in tabs:
-            if t.get("data") and len(t["data"][0]) >= 6:
-                data = t["data"]
-        if data is None:
-            data = j.get("aaData", [])
-        if not data:
-            return []
-        out = []
-        for row in data:
-            if len(row) < 6:
-                continue
-            out.append((str(row[0]).strip(), "tpex", num(row[3]), num(row[4]), num(row[5])))
-        return out
+        return _dt_rows(j, "tpex")
     return None
 
 
