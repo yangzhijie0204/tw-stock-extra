@@ -1,34 +1,23 @@
-"""Print raw responses for endpoints still being worked out."""
-import datetime as dt, json
-from twx.common import get, roc
+import datetime as dt, re
+from twx.common import get, roc, SESSION
 d = dt.date(2026, 12, 18)
-def show(tag, url, params=None, enc=None):
-    r = get(url, params, tries=1, encoding=enc)
-    if r is None:
-        print(tag, "NONE"); return
-    t = r.text
-    print(tag, r.status_code, len(t), repr(t[:300]).replace("\\n", " "))
+def show(tag, url, params=None):
+    r = get(url, params, tries=1)
+    print(tag, None if r is None else (r.status_code, len(r.text), r.text[:400].replace("\n", " ")))
+base = "https://www.tpex.org.tw/web/stock/trading/"
+for path in ["intraday_stat/intraday_trading_stat_result.php", "intraday_trading/intraday_trading_stat_result.php",
+             "intraday_stat/intraday_stat_result.php", "intraday_trading/intraday_trading_vol_result.php"]:
+    show("tpex " + path, base + path, {"l": "zh-tw", "o": "json", "d": roc(d)})
+for u in ["https://www.tpex.org.tw/www/zh-tw/intraday/stat", "https://www.tpex.org.tw/www/zh-tw/intraday/trading", "https://www.tpex.org.tw/www/zh-tw/intraday/tradingVolume"]:
+    for p in [{"date": "2026/12/18", "type": "Daily", "response": "json"}, {"date": "2026/12/18", "id": "", "response": "json"}]:
+        show("tpexnew " + u.split("/")[-1] + str(list(p)), u, p)
+r = get("https://mopsov.twse.com.tw/nas/t21/sii/t21sc03_104_1_0.html", tries=1)
+raw = r.content
+for enc in ["big5", "cp950", "utf-8"]:
     try:
-        j = r.json()
-        for k, v in j.items():
-            if k == "tables":
-                for i, tb in enumerate(v):
-                    print("   table", i, tb.get("title"), tb.get("fields"), len(tb.get("data") or []), (tb.get("data") or [None])[:2])
-            elif isinstance(v, list):
-                print("   ", k, len(v), v[:2])
-            else:
-                print("   ", k, str(v)[:120])
-    except Exception:
-        pass
-show("twse_dt", "https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U", {"date": "20261218", "selectType": "All", "response": "json"})
-for u, p in [("https://www.tpex.org.tw/www/zh-tw/afterTrading/intradayTrading", {"date": "2026/12/18", "response": "json"}),
-             ("https://www.tpex.org.tw/www/zh-tw/intraday/stat", {"date": "2026/12/18", "response": "json"}),
-             ("https://www.tpex.org.tw/www/zh-tw/afterTrading/dayTrading", {"date": "2026/12/18", "response": "json"}),
-             ("https://www.tpex.org.tw/web/stock/trading/intraday_trading/intraday_trading_list_result.php", {"l": "zh-tw", "o": "json", "d": roc(d), "stock_code": "", "type": "Daily"}),
-             ("https://www.tpex.org.tw/web/stock/trading/intraday_trading/intraday_trading_list_result.php", {"l": "zh-tw", "o": "json", "d": roc(d)})]:
-    show("tpex_dt " + u.split("/")[-1], u, p)
-for host in ["https://mopsov.twse.com.tw", "https://mops.twse.com.tw"]:
-    for name in ["t21sc03_104_1_0.html", "t21sc03_104_1.html", "t21sc03_115_11_0.html"]:
-        for kind in ["sii", "otc"]:
-            r = get(f"{host}/nas/t21/{kind}/{name}", tries=1, encoding="big5")
-            print("rev", host, kind, name, None if r is None else (r.status_code, len(r.text), "公司代號" in r.text, repr(r.text[:150])))
+        t = raw.decode(enc, errors="replace")
+        i = t.find("1101")
+        print("rev", enc, "公司代號" in t, "代號" in t, t[max(0, i - 300):i + 200].replace("\n", " ") if i > 0 else "no 1101")
+    except Exception as e:
+        print(enc, e)
+m = re.search(rb'charset=([\w-]+)', raw[:2000]); print("meta charset", m.group(1) if m else None)
