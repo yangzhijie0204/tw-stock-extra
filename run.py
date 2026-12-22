@@ -35,7 +35,7 @@ def have(kind, d):
 
 def do_day(d, fails, force=False):
     key = d.isoformat()
-    if not force and fails.get(key, 0) >= 3:
+    if not force and fails.get(key, 0) >= 8:
         return
     ok = True
     if force or not have("valuation", d):
@@ -104,7 +104,7 @@ def main():
         return time.time() - t0 < a.minutes * 60
 
     def once(key, path, fn, *args):
-        if budget() and not os.path.exists(path) and fails.get(key, 0) < 3:
+        if budget() and not os.path.exists(path) and fails.get(key, 0) < 8:
             if fn(*args, ROOT):
                 fails.pop(key, None)
             else:
@@ -121,7 +121,7 @@ def main():
     for y, m in months(START, today - dt.timedelta(days=28)):
         if time.time() - t0 > a.minutes * 60:
             break
-        if not os.path.exists(f"{ROOT}/revenue/{y}{m:02d}.csv") and fails.get(f"rev{y}{m:02d}", 0) < 3:
+        if not os.path.exists(f"{ROOT}/revenue/{y}{m:02d}.csv") and fails.get(f"rev{y}{m:02d}", 0) < 8:
             if not revenue.fetch(y, m, ROOT):
                 fails[f"rev{y}{m:02d}"] = fails.get(f"rev{y}{m:02d}", 0) + 1
     for d in trading_days(START, today - dt.timedelta(days=1)):
@@ -133,7 +133,7 @@ def main():
         save_fail(fails)
     save_fail(fails)
     left = sum(1 for d in trading_days(START, today - dt.timedelta(days=1))
-               if not (have("valuation", d) and have("margin", d) and have("daytrade", d)) and fails.get(d.isoformat(), 0) < 3)
+               if not (have("valuation", d) and have("margin", d) and have("daytrade", d)) and fails.get(d.isoformat(), 0) < 8)
     log.info("backfill: %d trading days still missing", left)
 
 

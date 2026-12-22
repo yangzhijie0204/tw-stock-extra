@@ -1,6 +1,6 @@
 """Director/supervisor holdings per company, latest month only (open data has no history, so it accumulates).
 Personal names are used only to drop duplicate rows and are not stored.
-Output: data/directors/YYYYMM.csv  code,market,dir_shares,dir_pledged"""
+Output: data/directors/YYYYMM_market.csv  code,market,dir_shares,dir_pledged"""
 import logging
 from .common import get, num, write_csv
 log = logging.getLogger("twx")
@@ -9,9 +9,13 @@ SRC = (("twse", "https://openapi.twse.com.tw/v1/opendata/t187ap11_L"),
 
 
 def fetch(root="data"):
+    return all([_one(mk, url, root) for mk, url in SRC])
+
+
+def _one(mk, url, root):
     months = {}
-    for mk, url in SRC:
-        r = get(url)
+    if True:
+        r = get(url, tries=2, timeout=150)
         try:
             data = r.json()
         except Exception:
@@ -35,7 +39,7 @@ def fetch(root="data"):
             log.error("directors %s parsed 0 rows, keys %s", mk, list(data[0]) if data else None)
             return False
     for ym, m in months.items():
-        write_csv(f"{root}/directors/{ym}.csv", ["code", "market", "dir_shares", "dir_pledged"],
+        write_csv(f"{root}/directors/{ym}_{mk}.csv", ["code", "market", "dir_shares", "dir_pledged"],
                   [[c, k, *v] for (c, k), v in sorted(m.items())])
-    log.info("directors: %s", {k: len(v) for k, v in months.items()})
+    log.info("directors %s: %s", mk, {k: len(v) for k, v in months.items()})
     return True
