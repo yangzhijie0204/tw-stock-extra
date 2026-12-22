@@ -2,20 +2,16 @@
 Output: data/margin/YYYY/YYYYMMDD.csv  code,market,mbuy,msell,mbal,mlimit,sbuy,ssell,sbal,offset
         data/daytrade/YYYY/YYYYMMDD.csv code,market,dt_shares,dt_buy_value,dt_sell_value"""
 import datetime as dt, logging
-from .common import get, num, roc, write_csv
+from .common import get_json, num, roc, same_state, write_csv
 log = logging.getLogger("twx")
 MH = ["code", "market", "mbuy", "msell", "mbal", "mlimit", "sbuy", "ssell", "sbal", "offset"]
 DH = ["code", "market", "dt_shares", "dt_buy_value", "dt_sell_value"]
 
 
 def twse_margin(d):
-    r = get("https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN",
-            {"date": d.strftime("%Y%m%d"), "selectType": "ALL", "response": "json"})
-    if r is None:
+    j = get_json("https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN", {"date": d.strftime("%Y%m%d"), "selectType": "ALL", "response": "json"}, d)
+    if j is None:
         return None
-    j = r.json()
-    if j.get("stat") not in ("OK", "ok"):
-        return []
     tables = j.get("tables") or []
     t = next((t for t in tables if t.get("data") and len(t["data"][0]) >= 15), None)
     if t is None:
@@ -33,12 +29,8 @@ def tpex_margin(d):
              ("https://www.tpex.org.tw/web/stock/margin_trading/margin_balance/margin_bal_result.php",
               {"l": "zh-tw", "o": "json", "d": roc(d)})]
     for url, p in tries:
-        r = get(url, p)
-        if r is None:
-            continue
-        try:
-            j = r.json()
-        except ValueError:
+        j = get_json(url, p, d)
+        if j is None:
             continue
         data = (j["tables"][0].get("data", []) if j.get("tables") else j.get("aaData", []))
         if not data:
@@ -71,13 +63,9 @@ def _dt_rows(j, market):
 
 
 def twse_daytrade(d):
-    r = get("https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U",
-            {"date": d.strftime("%Y%m%d"), "selectType": "All", "response": "json"})
-    if r is None:
+    j = get_json("https://www.twse.com.tw/rwd/zh/dayTrading/TWTB4U", {"date": d.strftime("%Y%m%d"), "selectType": "All", "response": "json"}, d)
+    if j is None:
         return None
-    j = r.json()
-    if j.get("stat") not in ("OK", "ok"):
-        return []
     return _dt_rows(j, "twse")
 
 
@@ -86,12 +74,8 @@ def tpex_daytrade(d):
                     {"l": "zh-tw", "o": "json", "d": roc(d)}),
                    ("https://www.tpex.org.tw/www/zh-tw/intraday/stat",
                     {"date": d.strftime("%Y/%m/%d"), "type": "Daily", "response": "json"})]:
-        r = get(url, p)
-        if r is None:
-            continue
-        try:
-            j = r.json()
-        except ValueError:
+        j = get_json(url, p, d)
+        if j is None:
             continue
         return _dt_rows(j, "tpex")
     return None
@@ -100,13 +84,13 @@ def tpex_daytrade(d):
 def fetch(d, root="data"):
     ok = True
     a, b = twse_margin(d), tpex_margin(d)
-    if a is None or b is None:
-        log.error("margin %s failed (twse=%s tpex=%s)", d, a is not None, b is not None); ok = False
+    if not same_state(a, b):
+        log.error("margin %s failed (twse=%s tpex=%s)", d, None if a is None else len(a), None if b is None else len(b)); ok = False
     else:
         write_csv(f"{root}/margin/{d.year}/{d:%Y%m%d}.csv", MH, a + b); log.info("margin %s: %d", d, len(a) + len(b))
     a, b = twse_daytrade(d), tpex_daytrade(d)
-    if a is None or b is None:
-        log.error("daytrade %s failed (twse=%s tpex=%s)", d, a is not None, b is not None); ok = False
+    if not same_state(a, b):
+        log.error("daytrade %s failed (twse=%s tpex=%s)", d, None if a is None else len(a), None if b is None else len(b)); ok = False
     else:
         write_csv(f"{root}/daytrade/{d.year}/{d:%Y%m%d}.csv", DH, a + b); log.info("daytrade %s: %d", d, len(a) + len(b))
     return ok

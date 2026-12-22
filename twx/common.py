@@ -11,7 +11,7 @@ _last = [0.0]
 PAUSE = float(os.environ.get("TWX_PAUSE", "3.5"))  # TWSE blocks IPs that request too fast
 
 
-def get(url, params=None, tries=4, encoding=None, method="GET", data=None):
+def get(url, params=None, tries=4, encoding=None, method="GET", data=None, timeout=40):
     """GET/POST with a pause between calls and exponential backoff."""
     for i in range(tries):
         wait = PAUSE - (time.time() - _last[0])
@@ -19,9 +19,9 @@ def get(url, params=None, tries=4, encoding=None, method="GET", data=None):
             time.sleep(wait + random.random() * 0.5)
         try:
             if method == "POST":
-                r = SESSION.post(url, data=data, params=params, timeout=40)
+                r = SESSION.post(url, data=data, params=params, timeout=timeout)
             else:
-                r = SESSION.get(url, params=params, timeout=40)
+                r = SESSION.get(url, params=params, timeout=timeout)
             _last[0] = time.time()
             if r.status_code == 200 and r.content:
                 if encoding:
@@ -31,7 +31,8 @@ def get(url, params=None, tries=4, encoding=None, method="GET", data=None):
         except requests.RequestException as e:
             _last[0] = time.time()
             log.warning("error %s for %s %s", e, url, params)
-        time.sleep(10 * (i + 1) ** 2)
+        if i < tries - 1:
+            time.sleep(8 * (i + 1))
     return None
 
 
@@ -66,3 +67,36 @@ def trading_days(start: dt.date, end: dt.date):
         if d.weekday() < 5:
             yield d
         d -= dt.timedelta(days=1)
+
+
+NODATA = ("沒有符合", "查無", "無資料", "沒有資料")
+
+
+def get_json(url, params, d):
+    """Return parsed JSON, {} for a genuine no-data day, None when blocked / malformed / wrong date."""
+    r = get(url, params)
+    if r is None:
+        return None
+    try:
+        j = r.json()
+    except ValueError:
+        log.warning("not JSON (blocked?) %s %s", url, params)
+        return None
+    if not isinstance(j, dict):
+        return None
+    stat = str(j.get("stat", "ok"))
+    if stat.lower() != "ok":
+        if any(x in stat for x in NODATA):
+            return {}
+        log.warning("stat %s for %s %s", stat, url, params)
+        return None
+    got = str(j.get("date") or "").replace("/", "").replace("-", "")
+    if got and got != d.strftime("%Y%m%d"):
+        log.warning("asked %s got %s from %s", d, got, url)
+        return {}
+    return j
+
+
+def same_state(a, b):
+    """Both markets trade on the same days: one empty and one full means a bad answer."""
+    return a is not None and b is not None and bool(a) == bool(b)

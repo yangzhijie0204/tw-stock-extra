@@ -3,8 +3,6 @@ on:
   schedule:
     - cron: "7 * * * *"       # every hour until history is complete
   workflow_dispatch:
-  push:
-    branches: ["claude/**"]
 permissions:
   contents: write
 concurrency:
@@ -21,11 +19,9 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: pip install -r requirements.txt
-      - name: Connectivity test
-        if: github.event_name == 'push'
-        run: python run.py test
-      - run: python run.py backfill --minutes ${{ github.event_name == 'push' && '6' || '45' }}
+      - run: python run.py backfill --minutes 45
       - name: Commit data
+        if: always()
         run: |
           git config user.name "tw-stock-extra bot"
           git config user.email "actions@users.noreply.github.com"
