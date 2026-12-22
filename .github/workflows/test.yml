@@ -1,11 +1,11 @@
-name: probe
+name: test
 on:
   push:
-    branches: ["claude/more-fetchers"]
+    branches: ["claude/**"]
 permissions:
   contents: read
 jobs:
-  probe:
+  test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -14,4 +14,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -q -r requirements.txt
-      - run: python probe/probe.py
+      - run: python run.py test

@@ -3,7 +3,7 @@
   python run.py backfill --minutes 45 # fill missing history back to START, newest first
   python run.py test                  # fetch one recent day + one month, print a summary, write nothing"""
 import argparse, datetime as dt, json, logging, os, sys, time
-from twx import valuation, margin, revenue
+from twx import valuation, margin, revenue, holding, financials, buyback, directors
 from twx.common import trading_days
 
 START = dt.date(2015, 1, 1)
@@ -71,11 +71,21 @@ def main():
         print("valuation tpex", (valuation.tpex(d) or [])[:3])
         print("margin twse", (margin.twse_margin(d) or [])[:3])
         print("margin tpex", (margin.tpex_margin(d) or [])[:3])
-        x=margin.twse_daytrade(d) or []; print("daytrade twse", len(x), x[:3])
-        x=margin.tpex_daytrade(d) or []; print("daytrade tpex", len(x), x[:3])
-        pm = (today.replace(day=1) - dt.timedelta(days=1))
-        x=revenue._one("sii", 2015, 1) or []; print("revenue sii 2015-01", len(x), x[:2])
-        print("revenue otc", (revenue._one("otc", pm.year, pm.month) or [])[:3])
+        for d2 in (d, dt.date(2015, 3, 4), dt.date(2015, 2, 19)):  # recent, old, holiday
+            for n, f in (("val twse", valuation.twse), ("val tpex", valuation.tpex), ("mar twse", margin.twse_margin),
+                         ("mar tpex", margin.tpex_margin), ("dt twse", margin.twse_daytrade), ("dt tpex", margin.tpex_daytrade),
+                         ("hold twse", holding.twse), ("hold tpex", holding.tpex)):
+                x = f(d2)
+                print("T", d2, n, None if x is None else len(x), (x or [])[:1])
+        import tempfile, pandas as pd
+        tmp = tempfile.mkdtemp()
+        print("T fin", financials.fetch(2026, 3, tmp), financials.fetch(2015, 1, tmp))
+        print("T buyback", buyback.fetch(2026, tmp), buyback.fetch(2015, tmp))
+        print("T directors", directors.fetch(tmp))
+        for root, _, fs in os.walk(tmp):
+            for fn in fs:
+                x = pd.read_csv(os.path.join(root, fn), dtype={"code": str})
+                print("T", fn, x.shape); print(x[x.code.isin(["2330", "1101", "2881", "3105", "6488"])].head(5).to_csv(index=False)); print(x.isna().mean().round(2).to_dict())
         return
     if a.mode == "daily":
         for d in list(trading_days(today - dt.timedelta(days=10), today)):
@@ -83,9 +93,31 @@ def main():
             do_day(d, fails, force=(today - d).days <= 2)
         for y, m in months(today - dt.timedelta(days=62), today - dt.timedelta(days=28)):
             revenue.fetch(y, m, ROOT)
+        holding.fetch_latest(today, ROOT)
+        directors.fetch(ROOT)
+        buyback.fetch(today.year, ROOT)
+        for y, q in financials.quarters(START.year, today)[-2:]:
+            financials.fetch(y, q, ROOT)
         save_fail(fails)
         return
-    # backfill: revenue first (few requests), then daily files newest -> oldest
+    def budget():
+        return time.time() - t0 < a.minutes * 60
+
+    def once(key, path, fn, *args):
+        if budget() and not os.path.exists(path) and fails.get(key, 0) < 3:
+            if fn(*args, ROOT):
+                fails.pop(key, None)
+            else:
+                fails[key] = fails.get(key, 0) + 1
+
+    # small sets first (few requests), then daily files newest -> oldest
+    for y in range(START.year, today.year + 1):
+        once(f"buyback{y}", f"{ROOT}/buyback/{y}.csv", buyback.fetch, y)
+    for y, q in financials.quarters(START.year, today):
+        once(f"fin{y}Q{q}", f"{ROOT}/financials/{y}Q{q}.csv", financials.fetch, y, q)
+    for w in holding.weeks(START, today):
+        once(f"hold{w}", f"{ROOT}/holding/{w[:4]}/{w}.csv", holding.fetch_week, w)
+    save_fail(fails)
     for y, m in months(START, today - dt.timedelta(days=28)):
         if time.time() - t0 > a.minutes * 60:
             break

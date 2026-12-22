@@ -1,7 +1,7 @@
 """Daily P/E, P/B and dividend yield for every listed (TWSE) and OTC (TPEx) stock.
 Output: data/valuation/YYYY/YYYYMMDD.csv  code,market,pe,pb,yield"""
 import datetime as dt, logging
-from .common import get, num, roc, write_csv
+from .common import get_json, num, roc, same_state, write_csv
 log = logging.getLogger("twx")
 
 
@@ -16,11 +16,10 @@ def _cols(fields, *names):
 def twse(d: dt.date):
     for url in ("https://www.twse.com.tw/rwd/zh/afterTrading/BWIBBU_d",
                 "https://www.twse.com.tw/exchangeReport/BWIBBU_d"):
-        r = get(url, {"date": d.strftime("%Y%m%d"), "selectType": "ALL", "response": "json"})
-        if r is None:
+        j = get_json(url, {"date": d.strftime("%Y%m%d"), "selectType": "ALL", "response": "json"}, d)
+        if j is None:
             continue
-        j = r.json()
-        if j.get("stat") not in ("OK", "ok") or not j.get("data"):
+        if not j.get("data"):
             return []  # holiday / no data
         f = j["fields"]
         ic, ipe, ipb, iy = _cols(f, "證券代號"), _cols(f, "本益比"), _cols(f, "股價淨值比"), _cols(f, "殖利率")
@@ -35,12 +34,8 @@ def tpex(d: dt.date):
              ("https://www.tpex.org.tw/web/stock/aftertrading/peratio_analysis/pera_result.php",
               {"l": "zh-tw", "o": "json", "d": roc(d)})]
     for url, p in tries:
-        r = get(url, p)
-        if r is None:
-            continue
-        try:
-            j = r.json()
-        except ValueError:
+        j = get_json(url, p, d)
+        if j is None:
             continue
         if "tables" in j:
             t = j["tables"][0] if j["tables"] else {}
@@ -58,8 +53,8 @@ def tpex(d: dt.date):
 
 def fetch(d: dt.date, root="data"):
     a, b = twse(d), tpex(d)
-    if a is None or b is None:
-        log.error("valuation %s failed (twse=%s tpex=%s)", d, a is not None, b is not None)
+    if not same_state(a, b):
+        log.error("valuation %s failed (twse=%s tpex=%s)", d, None if a is None else len(a), None if b is None else len(b))
         return False
     rows = a + b
     if not rows:
