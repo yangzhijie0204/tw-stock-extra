@@ -4,7 +4,7 @@ on:
     - cron: "7 * * * *"       # every hour until history is complete
   workflow_dispatch:
   push:
-    branches: ["claude/**"]
+    branches: ["claude/backfill-test"]
 permissions:
   contents: write
 concurrency:
