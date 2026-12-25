@@ -1,7 +1,8 @@
 name: daily
 on:
   schedule:
-    - cron: "40 10 * * 1-5"   # 18:40 Taipei, after TWSE/TPEx publish
+    - cron: "37 22 * * 1-5"   # 06:37 Taipei next morning; the TWSE API changes around 05:20
+    - cron: "11 1 * * 2-6"    # 09:11 Taipei, second try
   workflow_dispatch:
 permissions:
   contents: write
