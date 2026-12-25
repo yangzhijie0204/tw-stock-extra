@@ -67,13 +67,20 @@ def main():
     t0 = time.time()
     if a.mode == "test":
         from twx.common import get
-        for base, u in (("https://openapi.twse.com.tw/v1", "https://openapi.twse.com.tw/v1/swagger.json"),
-                        ("https://www.tpex.org.tw/openapi/v1", "https://www.tpex.org.tw/openapi/swagger.json")):
-            j = get(u, timeout=150).json()
-            print("INFO", j.get("info"))
-            for p, v in j["paths"].items():
-                g = v.get("get", {})
-                print("PATH", p, "|", g.get("summary"))
+        A, B = "https://openapi.twse.com.tw/v1", "https://www.tpex.org.tw/openapi/v1"
+        want = {"2330", "1101", "3105", "6488", "2881"}
+        for u in (A+"/exchangeReport/BWIBBU_ALL", A+"/exchangeReport/BWIBBU_d", A+"/exchangeReport/MI_MARGN", A+"/exchangeReport/TWTB4U",
+                  A+"/fund/MI_QFIIS_sort_20", A+"/opendata/t187ap03_L", A+"/opendata/t187ap05_L", A+"/opendata/t187ap06_L_ci", A+"/opendata/t187ap07_L_ci",
+                  A+"/opendata/t187ap06_L_fh",
+                  B+"/tpex_mainboard_peratio_analysis", B+"/tpex_mainboard_margin_balance", B+"/tpex_intraday_trading_statistics",
+                  B+"/tpex_3insti_qfii", B+"/mopsfin_t187ap03_O", B+"/mopsfin_t187ap05_O", B+"/mopsfin_t187ap06_O_ci", B+"/mopsfin_t187ap07_O_ci"):
+            r = get(u, tries=2, timeout=150)
+            try:
+                j = r.json()
+            except Exception as e:
+                print("S", u, "FAIL", e, (r.text[:200] if r is not None else None)); continue
+            hit = [x for x in j if any(str(v).strip() in want for v in list(x.values())[:5])][:2]
+            print("S", u, len(j), r.headers.get("Last-Modified"), json.dumps((hit or j[:1]), ensure_ascii=False)[:2600])
         return
     if a.mode == "daily":
         for d in list(trading_days(today - dt.timedelta(days=10), today)):
