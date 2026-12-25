@@ -66,26 +66,14 @@ def main():
     fails = load_fail()
     t0 = time.time()
     if a.mode == "test":
-        d = next(x for x in trading_days(today - dt.timedelta(days=10), today - dt.timedelta(days=1)))
-        print("valuation twse", (valuation.twse(d) or [])[:3])
-        print("valuation tpex", (valuation.tpex(d) or [])[:3])
-        print("margin twse", (margin.twse_margin(d) or [])[:3])
-        print("margin tpex", (margin.tpex_margin(d) or [])[:3])
-        for d2 in (d, dt.date(2015, 3, 4), dt.date(2015, 2, 19)):  # recent, old, holiday
-            for n, f in (("val twse", valuation.twse), ("val tpex", valuation.tpex), ("mar twse", margin.twse_margin),
-                         ("mar tpex", margin.tpex_margin), ("dt twse", margin.twse_daytrade), ("dt tpex", margin.tpex_daytrade),
-                         ("hold twse", holding.twse), ("hold tpex", holding.tpex)):
-                x = f(d2)
-                print("T", d2, n, None if x is None else len(x), (x or [])[:1])
-        import tempfile, pandas as pd
-        tmp = tempfile.mkdtemp()
-        print("T fin", financials.fetch(2026, 3, tmp), financials.fetch(2015, 1, tmp))
-        print("T buyback", buyback.fetch(2026, tmp), buyback.fetch(2015, tmp))
-        print("T directors", directors.fetch(tmp))
-        for root, _, fs in os.walk(tmp):
-            for fn in fs:
-                x = pd.read_csv(os.path.join(root, fn), dtype={"code": str})
-                print("T", fn, x.shape); print(x[x.code.isin(["2330", "1101", "2881", "3105", "6488"])].head(5).to_csv(index=False)); print(x.isna().mean().round(2).to_dict())
+        from twx.common import get
+        for base, u in (("https://openapi.twse.com.tw/v1", "https://openapi.twse.com.tw/v1/swagger.json"),
+                        ("https://www.tpex.org.tw/openapi/v1", "https://www.tpex.org.tw/openapi/swagger.json")):
+            j = get(u, timeout=150).json()
+            print("INFO", j.get("info"))
+            for p, v in j["paths"].items():
+                g = v.get("get", {})
+                print("PATH", p, "|", g.get("summary"))
         return
     if a.mode == "daily":
         for d in list(trading_days(today - dt.timedelta(days=10), today)):
