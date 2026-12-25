@@ -76,8 +76,8 @@ def valuation(root="data"):
         log.error("valuation: dates differ or missing (twse=%s tpex=%s), nothing written", da, db)
         return da, db
     write_csv(path(root, "valuation", da), VH,
-              [(code(x), "twse", num(x["PEratio"]), num(x["PBratio"]), num(x["DividendYield"])) for x in a] +
-              [(code(x), "tpex", num(x["PriceEarningRatio"]), num(x["PriceBookRatio"]), num(x["YieldRatio"])) for x in b])
+              [(code(x), "twse", num(x["PEratio"]), num(x["PBratio"]), num(x["DividendYield"]) or 0.0) for x in a] +
+              [(code(x), "tpex", num(x["PriceEarningRatio"]), num(x["PriceBookRatio"]), num(x["YieldRatio"]) or 0.0) for x in b])
     log.info("valuation %s: %d", da, len(a) + len(b))
     return da, db
 
@@ -175,6 +175,8 @@ def financials(root="data"):
                         continue
                     e = q.setdefault(f"{int(y) + 1911}Q{int(s)}", {}).setdefault((code(x), mk), {})
                     for k, names in want.items():
+                        if k == "revenue" and kind == "fh":  # the API's 淨收益 column holds another item here
+                            names = ["利息以外淨收益"]
                         e[k] = next((num(x[n]) for n in names if num(x.get(n)) is not None), None)
     for name, d in q.items():
         write_if_fuller(f"{root}/financials/{name}.csv", ["code", "market", *INC, *BAL],
