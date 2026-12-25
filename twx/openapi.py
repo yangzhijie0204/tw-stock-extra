@@ -170,7 +170,9 @@ def financials(root="data"):
                         return False
                     continue  # some industries have no company in one market
                 for x in data:
-                    y, s = x.get("年度") or x.get("Year"), x.get("季別") or x.get("Season")
+                    y, s = (str(x.get(a) or x.get(b) or "").strip() for a, b in (("年度", "Year"), ("季別", "Season")))
+                    if not y.isdigit() or not s.isdigit():
+                        continue
                     e = q.setdefault(f"{int(y) + 1911}Q{int(s)}", {}).setdefault((code(x), mk), {})
                     for k, names in want.items():
                         e[k] = next((num(x[n]) for n in names if num(x.get(n)) is not None), None)
